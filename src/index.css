@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* ── Основные фоны ── */
+  --color-bg:            #0D0F14;
+  --color-bg-card:       #1A1D26;
+  --color-bg-card-dark:  #13151C;
+  --color-bg-input:      #0F1119;
+
+  /* ── Акцент ── */
+  --color-accent:        #F97316;
+  --color-accent-dim:    #C45E0A;
+
+  /* ── Текст ── */
+  --color-text:          #FFFFFF;
+  --color-text-secondary:#E2E4EC;
+  --color-text-muted:    #8B8FA8;
+  --color-text-disabled: #4B4F63;
+
+  /* ── Статусы ── */
+  --color-success:       #1D9E75;
+  --color-danger:        #E24B4A;
+  --color-warning:       #EF9F27;
+  --color-info:          #378ADD;
+  --color-purple:        #A78BFA;
+
+  /* ── Уровни рейтинга ── */
+  --color-level-a:       #1D9E75;
+  --color-level-b:       #378ADD;
+  --color-level-c:       #EF9F27;
+  --color-level-d:       #E24B4A;
+
+  /* ── Границы ── */
+  --color-border:        #232638;
+  --color-border-light:  #2A2D3A;
+
+  /* ── Обратная совместимость (старые компоненты) ── */
+  --color-primary:                  #F97316;
+  --color-secondary:                #4ae176;
+  --color-surface:                  #0D0F14;
+  --color-surface-container:        #1A1D26;
+  --color-surface-container-high:   #13151C;
+  --color-surface-container-highest:#232638;
+  --color-on-surface:               #FFFFFF;
+  --color-on-surface-variant:       #8B8FA8;
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-text font-sans antialiased;
+  }
+}
+
+/* Скрыть скроллбар */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
