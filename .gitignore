@@ -9,3 +9,5 @@ coverage/
 .env.production
 !.env.example
 .vercel/
+metadata.json
+vercel.json
