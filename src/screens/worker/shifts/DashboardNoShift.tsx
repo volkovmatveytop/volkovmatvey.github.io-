@@ -33,7 +33,9 @@ const DashboardNoShift = ({ onNavigate }: DashboardNoShiftProps) => {
         <span className="tracking-tighter uppercase" style={{ fontSize: 22, fontWeight: 900, color: '#F97316' }}>
           РАБОТАЮ
         </span>
-        <button className="relative w-10 h-10 flex items-center justify-center rounded-2xl"
+        <button
+          onClick={() => onNavigate('notifications')}
+          className="relative w-10 h-10 flex items-center justify-center rounded-2xl"
           style={{ background: '#1A1D26', border: '1px solid #232638' }}>
           <Bell size={20} color="#E2E4EC" />
         </button>

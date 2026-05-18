@@ -1,43 +1,67 @@
 // R-01 · Мой рейтинг · P1
-import React from 'react';
-import { ArrowLeft, TrendingUp, Lock, ArrowUpRight, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ArrowLeft, TrendingUp, Lock, ArrowUpRight, ChevronRight, Loader } from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, LabelList } from 'recharts';
+import { getMyRating, getRatingHistory, getRatingDelta, RATING_LEVEL_COLOR, type Rating } from '../../../api/workers';
 
-// TODO: заменить на API
-const MOCK = {
-  score: 98.4,
-  level: 'A',
-  delta: '+3',
-  categories: [
-    { name: 'Задачи',        weight: 35, score: 97, color: '#F97316', icon: '✅' },
-    { name: 'Присутствие',   weight: 25, score: 100, color: '#378ADD', icon: '📍' },
-    { name: 'Обучение',      weight: 20, score: 95, color: '#1D9E75', icon: '📚' },
-    { name: 'Инициативность',weight: 20, score: 88, color: '#A78BFA', icon: '💡' },
-  ],
-  history: [
-    { month: 'Дек', score: 91 },
-    { month: 'Янв', score: 93 },
-    { month: 'Фев', score: 90 },
-    { month: 'Мар', score: 95 },
-    { month: 'Апр', score: 97 },
-    { month: 'Май', score: 98.4 },
-  ],
-  tips: [
-    { text: 'Пройди курс «Охрана труда 2024»', reward: '+4 балла к Обучению' },
-    { text: 'Выполни 3 задачи до дедлайна', reward: '+2 балла к Задачам' },
-  ],
-};
+const CATEGORIES = [
+  { name: 'Задачи',         key: 'tasksScore',      weight: 35, color: '#F97316', icon: '✅' },
+  { name: 'Присутствие',    key: 'presenceScore',   weight: 25, color: '#378ADD', icon: '📍' },
+  { name: 'Обучение',       key: 'learningScore',   weight: 20, color: '#1D9E75', icon: '📚' },
+  { name: 'Инициативность', key: 'initiativeScore', weight: 20, color: '#A78BFA', icon: '💡' },
+] as const;
 
-const LEVEL_COLOR: Record<string, string> = {
-  A: '#1D9E75', B: '#378ADD', C: '#EF9F27', D: '#E24B4A',
-};
+// TODO: заменить на API — подключить AI рекомендации
+const TIPS = [
+  { text: 'Пройди курс «Охрана труда 2024»', reward: '+4 балла к Обучению' },
+  { text: 'Выполни 3 задачи до дедлайна', reward: '+2 балла к Задачам' },
+];
 
 interface RatingDetailProps {
   onBack: () => void;
 }
 
+const RU_MONTHS_SHORT = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+
 const RatingDetail = ({ onBack }: RatingDetailProps) => {
-  const levelColor = LEVEL_COLOR[MOCK.level];
+  const [rating, setRating]       = useState<Rating | null>(null);
+  const [historyData, setHistory]  = useState<Array<{ month: string; score: number }>>([]);
+  const [loading, setLoading]     = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [ratingRes, historyRes] = await Promise.allSettled([
+        getMyRating(),
+        getRatingHistory(6),
+      ]);
+      if (ratingRes.status === 'fulfilled') setRating(ratingRes.value.rating);
+      if (historyRes.status === 'fulfilled') {
+        setHistory(
+          historyRes.value.history.map(h => ({
+            month: RU_MONTHS_SHORT[h.month - 1] ?? String(h.month),
+            score: h.score,
+          }))
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const level      = rating?.level ?? 'B';
+  const score      = rating?.totalScore ?? 0;
+  const levelColor = RATING_LEVEL_COLOR[level];
+  const delta      = getRatingDelta(score, rating?.prevTotalScore ?? null);
+
+  // Если история пустая — показываем хотя бы текущий месяц
+  const chartData = historyData.length > 0
+    ? historyData
+    : rating
+    ? [{ month: RU_MONTHS_SHORT[new Date().getMonth()] ?? '', score }]
+    : [];
 
   return (
     <div
@@ -68,43 +92,44 @@ const RatingDetail = ({ onBack }: RatingDetailProps) => {
           className="rounded-2xl p-6 text-center relative overflow-hidden"
           style={{ background: '#13151C', border: '1px solid #232638' }}
         >
-          {/* Свечение за уровнем */}
           <div
             className="absolute inset-0 opacity-10"
             style={{ background: `radial-gradient(circle at 50% 40%, ${levelColor} 0%, transparent 65%)` }}
           />
 
-          <div className="relative flex items-center justify-center gap-5">
-            {/* Балл */}
-            <div>
-              <p
-                className="leading-none"
-                style={{ fontSize: 72, fontWeight: 900, color: '#F97316', letterSpacing: -2 }}
-              >
-                {MOCK.score}
-              </p>
-              <p style={{ fontSize: 13, color: '#8B8FA8', marginTop: 4 }}>из 100 баллов</p>
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <Loader size={32} color="#F97316" className="animate-spin" />
             </div>
+          ) : (
+            <>
+              <div className="relative flex items-center justify-center gap-5">
+                <div>
+                  <p className="leading-none"
+                    style={{ fontSize: 72, fontWeight: 900, color: '#F97316', letterSpacing: -2 }}>
+                    {score.toFixed(1)}
+                  </p>
+                  <p style={{ fontSize: 13, color: '#8B8FA8', marginTop: 4 }}>из 100 баллов</p>
+                </div>
 
-            {/* Уровень */}
-            <div
-              className="w-20 h-20 rounded-2xl flex items-center justify-center flex-shrink-0"
-              style={{
-                background: `${levelColor}18`,
-                border: `2px solid ${levelColor}40`,
-              }}
-            >
-              <span style={{ fontSize: 44, fontWeight: 900, color: levelColor }}>{MOCK.level}</span>
-            </div>
-          </div>
+                <div
+                  className="w-20 h-20 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{ background: `${levelColor}18`, border: `2px solid ${levelColor}40` }}
+                >
+                  <span style={{ fontSize: 44, fontWeight: 900, color: levelColor }}>{level}</span>
+                </div>
+              </div>
 
-          {/* Динамика */}
-          <div className="flex items-center justify-center gap-1 mt-3">
-            <ArrowUpRight size={16} color={levelColor} />
-            <span style={{ fontSize: 14, fontWeight: 600, color: levelColor }}>
-              {MOCK.delta} к прошлому месяцу
-            </span>
-          </div>
+              {delta && (
+                <div className="flex items-center justify-center gap-1 mt-3">
+                  <ArrowUpRight size={16} color={levelColor} />
+                  <span style={{ fontSize: 14, fontWeight: 600, color: levelColor }}>
+                    {delta} к прошлому месяцу
+                  </span>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         {/* Мини-график */}
@@ -116,13 +141,8 @@ const RatingDetail = ({ onBack }: RatingDetailProps) => {
             Динамика за 6 месяцев
           </p>
           <ResponsiveContainer width="100%" height={110}>
-            <LineChart data={MOCK.history} margin={{ top: 20, right: 10, left: 10, bottom: 0 }}>
-              <XAxis
-                dataKey="month"
-                tick={{ fill: '#4B4F63', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
+            <LineChart data={chartData} margin={{ top: 20, right: 10, left: 10, bottom: 0 }}>
+              <XAxis dataKey="month" tick={{ fill: '#4B4F63', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis
                 domain={[
                   (min: number) => Math.max(0, Math.floor(min * 0.95)),
@@ -160,46 +180,52 @@ const RatingDetail = ({ onBack }: RatingDetailProps) => {
             По категориям
           </p>
           <div className="space-y-3">
-            {MOCK.categories.map(cat => (
-              <div
-                key={cat.name}
-                className="rounded-2xl p-4"
-                style={{ background: '#1A1D26', border: '1px solid #232638' }}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span style={{ fontSize: 16 }}>{cat.icon}</span>
-                    <div>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: '#FFFFFF' }}>{cat.name}</p>
-                      <p style={{ fontSize: 11, color: '#4B4F63' }}>Вес {cat.weight}%</p>
+            {CATEGORIES.map(cat => {
+              const catScore = rating ? (rating[cat.key] ?? 0) : 0;
+              return (
+                <div
+                  key={cat.name}
+                  className="rounded-2xl p-4"
+                  style={{ background: '#1A1D26', border: '1px solid #232638' }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <span style={{ fontSize: 16 }}>{cat.icon}</span>
+                      <div>
+                        <p style={{ fontSize: 14, fontWeight: 600, color: '#FFFFFF' }}>{cat.name}</p>
+                        <p style={{ fontSize: 11, color: '#4B4F63' }}>Вес {cat.weight}%</p>
+                      </div>
                     </div>
+                    <span style={{ fontSize: 22, fontWeight: 700, color: cat.color }}>
+                      {loading ? '…' : catScore}
+                    </span>
                   </div>
-                  <span style={{ fontSize: 22, fontWeight: 700, color: cat.color }}>{cat.score}</span>
+                  <div style={{ height: 6, background: '#232638', borderRadius: 99 }}>
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${loading ? 0 : catScore}%`,
+                        background: cat.color,
+                        borderRadius: 99,
+                        transition: 'width 0.6s ease',
+                      }}
+                    />
+                  </div>
                 </div>
-                {/* Прогресс */}
-                <div style={{ height: 6, background: '#232638', borderRadius: 99 }}>
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${cat.score}%`,
-                      background: cat.color,
-                      borderRadius: 99,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         {/* Как вырасти */}
+        {/* TODO: заменить на API — AI рекомендации */}
         <div>
           <div className="flex items-center gap-2 mb-3">
             <TrendingUp size={16} color="#F97316" />
             <p style={{ fontSize: 16, fontWeight: 600, color: '#FFFFFF' }}>Как вырасти</p>
           </div>
           <div className="space-y-3">
-            {MOCK.tips.map((tip, i) => (
+            {TIPS.map((tip, i) => (
               <div
                 key={i}
                 className="flex items-center gap-3 rounded-2xl p-4"

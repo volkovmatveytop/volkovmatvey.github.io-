@@ -1,6 +1,6 @@
 // M-01 · Дашборд смены · P1
 import React, { useState } from 'react';
-import { Search, AlertCircle, Clock, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Screen } from '../../types';
 import { ManagerSidebar } from '../../components/layout';
 
@@ -37,12 +37,22 @@ interface ManagerDashboardProps {
   onNavigate: (s: Screen) => void;
 }
 
+type StatusFilter = 'all' | 'ok' | 'late' | 'absent';
+
+const STATUS_FILTER_OPTIONS: Array<{ key: StatusFilter; label: string }> = [
+  { key: 'all',    label: 'Все' },
+  { key: 'ok',     label: 'В норме' },
+  { key: 'late',   label: 'Опоздали' },
+  { key: 'absent', label: 'Отсутствуют' },
+];
+
 const ManagerDashboard = ({ onNavigate }: ManagerDashboardProps) => {
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
-  const filtered = MOCK.workers.filter(w =>
-    w.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = MOCK.workers
+    .filter(w => w.name.toLowerCase().includes(search.toLowerCase()))
+    .filter(w => statusFilter === 'all' || w.status === statusFilter);
 
   return (
     <div className="flex min-h-screen" style={{ background: '#0D0F14', fontFamily: 'Inter, sans-serif' }}>
@@ -95,21 +105,56 @@ const ManagerDashboard = ({ onNavigate }: ManagerDashboardProps) => {
               className="rounded-2xl overflow-hidden"
               style={{ background: '#1A1D26', border: '1px solid #232638' }}
             >
-              <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: '#232638' }}>
-                <h2 style={{ fontSize: 16, fontWeight: 600, color: '#FFFFFF' }}>Состав смены</h2>
-                <div
-                  className="flex items-center gap-2 rounded-xl px-3"
-                  style={{ background: '#0F1119', border: '1px solid #232638', height: 36 }}
-                >
-                  <Search size={14} color="#4B4F63" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="Поиск по имени..."
-                    className="outline-none bg-transparent"
-                    style={{ fontSize: 13, color: '#FFFFFF', width: 160, border: 'none' }}
-                  />
+              <div className="px-6 py-4 border-b" style={{ borderColor: '#232638' }}>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 style={{ fontSize: 16, fontWeight: 600, color: '#FFFFFF' }}>Состав смены</h2>
+                  <div
+                    className="flex items-center gap-2 rounded-xl px-3"
+                    style={{ background: '#0F1119', border: '1px solid #232638', height: 36 }}
+                  >
+                    <Search size={14} color="#4B4F63" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      placeholder="Поиск по имени..."
+                      className="outline-none bg-transparent"
+                      style={{ fontSize: 13, color: '#FFFFFF', width: 160, border: 'none' }}
+                    />
+                  </div>
+                </div>
+                {/* Фильтр по статусу */}
+                <div className="flex gap-2">
+                  {STATUS_FILTER_OPTIONS.map(opt => {
+                    const isActive = statusFilter === opt.key;
+                    const accentColor = opt.key === 'ok' ? '#1D9E75' : opt.key === 'late' ? '#EF9F27' : opt.key === 'absent' ? '#E24B4A' : '#F97316';
+                    return (
+                      <button
+                        key={opt.key}
+                        onClick={() => setStatusFilter(opt.key)}
+                        className="px-3 py-1.5 rounded-lg transition-all"
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: isActive ? (opt.key === 'all' ? '#F97316' : accentColor) : '#4B4F63',
+                          background: isActive
+                            ? (opt.key === 'all' ? 'rgba(249,115,22,0.12)' : `${accentColor}18`)
+                            : '#0F1119',
+                          border: isActive
+                            ? `1px solid ${opt.key === 'all' ? 'rgba(249,115,22,0.3)' : `${accentColor}40`}`
+                            : '1px solid #232638',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                        {opt.key !== 'all' && (
+                          <span style={{ marginLeft: 4, opacity: 0.7 }}>
+                            ({MOCK.workers.filter(w => w.status === opt.key).length})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="divide-y" style={{ borderColor: '#232638' }}>

@@ -1,6 +1,6 @@
 // M-11 · Расписание смен (недельный вид) · P1
 import React, { useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Send } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Send, X } from 'lucide-react';
 import { Screen } from '../../types';
 import { ManagerSidebar } from '../../components/layout';
 
@@ -12,8 +12,14 @@ const SHIFT_COLORS: Record<string, { bg: string; text: string; label: string }> 
   off:     { bg: 'rgba(75,79,99,0.1)',    text: '#4B4F63',  label: '— Выход.' },
 };
 
+const SHIFT_OPTIONS: Array<{ key: string; icon: string; label: string; sub: string }> = [
+  { key: 'morning', icon: '☀', label: 'Дневная смена',   sub: '08:00 – 20:00' },
+  { key: 'night',   icon: '🌙', label: 'Ночная смена',    sub: '20:00 – 08:00' },
+  { key: 'off',     icon: '—',  label: 'Выходной',        sub: 'День отдыха' },
+];
+
 // TODO: заменить на API
-const SCHEDULE: Record<string, string[]> = {
+const INITIAL_SCHEDULE: Record<string, string[]> = {
   'Петров В.':   ['morning','morning','off','morning','morning','off','off'],
   'Громов Д.':   ['night','night','night','off','off','morning','morning'],
   'Сидоров И.':  ['morning','off','morning','morning','off','morning','night'],
@@ -23,6 +29,12 @@ const SCHEDULE: Record<string, string[]> = {
   'Волков С.':   ['night','morning','off','morning','morning','off','morning'],
 };
 
+interface EditCell {
+  worker: string;
+  dayIndex: number;
+  anchorRect: DOMRect;
+}
+
 interface ManagerScheduleProps {
   onBack: () => void;
 }
@@ -30,7 +42,52 @@ interface ManagerScheduleProps {
 const ManagerSchedule = ({ onBack }: ManagerScheduleProps) => {
   const [week, setWeek] = useState('5–11 мая 2025');
   const [published, setPublished] = useState(false);
+  const [schedule, setSchedule] = useState<Record<string, string[]>>(INITIAL_SCHEDULE);
+  const [editCell, setEditCell] = useState<EditCell | null>(null);
+
   const nav = (s: Screen) => { if (s === 'dashboard') onBack(); };
+
+  const handleCellClick = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    worker: string,
+    dayIndex: number
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setEditCell({ worker, dayIndex, anchorRect: rect });
+  };
+
+  const handleShiftSelect = (shiftKey: string) => {
+    if (!editCell) return;
+    setSchedule(prev => {
+      const workerShifts = [...(prev[editCell.worker] ?? [])];
+      workerShifts[editCell.dayIndex] = shiftKey;
+      return { ...prev, [editCell.worker]: workerShifts };
+    });
+    setPublished(false);
+    setEditCell(null);
+  };
+
+  // Вычисляем позицию попапа относительно viewport
+  const popupStyle = (): React.CSSProperties => {
+    if (!editCell) return { display: 'none' };
+    const { anchorRect } = editCell;
+    const popupWidth = 220;
+    const popupHeight = 180;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    let left = anchorRect.left + anchorRect.width / 2 - popupWidth / 2;
+    let top = anchorRect.bottom + 8;
+
+    // Не выходить за правый край
+    if (left + popupWidth > viewportWidth - 16) left = viewportWidth - popupWidth - 16;
+    // Не выходить за левый край
+    if (left < 16) left = 16;
+    // Открыть вверх, если не влезает снизу
+    if (top + popupHeight > viewportHeight - 16) top = anchorRect.top - popupHeight - 8;
+
+    return { position: 'fixed', left, top, width: popupWidth, zIndex: 100 };
+  };
 
   return (
     <div className="flex min-h-screen" style={{ background: '#0D0F14', fontFamily: 'Inter, sans-serif' }}>
@@ -91,6 +148,9 @@ const ManagerSchedule = ({ onBack }: ManagerScheduleProps) => {
               <span style={{ fontSize: 12, color: '#8B8FA8' }}>{v.label}</span>
             </div>
           ))}
+          <span style={{ fontSize: 12, color: '#4B4F63', marginLeft: 8 }}>
+            · Нажмите на ячейку для изменения
+          </span>
         </div>
 
         {/* Таблица расписания */}
@@ -108,7 +168,7 @@ const ManagerSchedule = ({ onBack }: ManagerScheduleProps) => {
           </div>
 
           {/* Строки рабочих */}
-          {Object.entries(SCHEDULE).map(([name, shifts], ri) => (
+          {(Object.entries(schedule) as [string, string[]][]).map(([name, shifts], ri) => (
             <div
               key={name}
               className="grid"
@@ -121,12 +181,23 @@ const ManagerSchedule = ({ onBack }: ManagerScheduleProps) => {
                 <span style={{ fontSize: 13, color: '#E2E4EC', fontWeight: 500 }}>{name}</span>
               </div>
               {shifts.map((shift, di) => {
-                const sc = SHIFT_COLORS[shift];
+                const sc = SHIFT_COLORS[shift] ?? SHIFT_COLORS['off'];
+                const isActive = editCell?.worker === name && editCell?.dayIndex === di;
                 return (
-                  <div
+                  <button
                     key={di}
-                    className="px-2 py-3 flex items-center justify-center"
-                    style={{ borderLeft: '1px solid #232638' }}
+                    onClick={e => handleCellClick(e, name, di)}
+                    className="px-2 py-3 flex items-center justify-center transition-all"
+                    style={{
+                      borderLeft: '1px solid #232638',
+                      borderTop: 'none',
+                      borderRight: 'none',
+                      borderBottom: 'none',
+                      background: isActive ? 'rgba(249,115,22,0.08)' : 'transparent',
+                      cursor: 'pointer',
+                      outline: isActive ? '2px solid rgba(249,115,22,0.4)' : 'none',
+                      outlineOffset: '-2px',
+                    }}
                   >
                     <span
                       className="px-2 py-1 rounded-lg text-center w-full"
@@ -134,13 +205,94 @@ const ManagerSchedule = ({ onBack }: ManagerScheduleProps) => {
                     >
                       {sc.label}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           ))}
         </div>
       </main>
+
+      {/* Оверлей для закрытия попапа */}
+      {editCell && (
+        <div
+          className="fixed inset-0"
+          style={{ zIndex: 99 }}
+          onClick={() => setEditCell(null)}
+        />
+      )}
+
+      {/* Попап выбора смены */}
+      {editCell && (
+        <div
+          style={{
+            ...popupStyle(),
+            background: '#1A1D26',
+            border: '1px solid #2E3247',
+            borderRadius: 16,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Шапка попапа */}
+          <div
+            className="flex items-center justify-between px-4 py-3"
+            style={{ borderBottom: '1px solid #232638' }}
+          >
+            <div>
+              <p style={{ fontSize: 12, fontWeight: 600, color: '#FFFFFF' }}>{editCell.worker}</p>
+              <p style={{ fontSize: 11, color: '#8B8FA8' }}>{DAYS[editCell.dayIndex]}</p>
+            </div>
+            <button
+              onClick={() => setEditCell(null)}
+              className="w-6 h-6 flex items-center justify-center rounded-lg"
+              style={{ background: '#232638', border: 'none', cursor: 'pointer' }}
+            >
+              <X size={12} color="#8B8FA8" />
+            </button>
+          </div>
+
+          {/* Варианты смены */}
+          {SHIFT_OPTIONS.map(opt => {
+            const current = schedule[editCell.worker]?.[editCell.dayIndex];
+            const isSelected = current === opt.key;
+            const sc = SHIFT_COLORS[opt.key];
+            return (
+              <button
+                key={opt.key}
+                onClick={() => handleShiftSelect(opt.key)}
+                className="w-full flex items-center gap-3 px-4 py-3 transition-all"
+                style={{
+                  background: isSelected ? `rgba(249,115,22,0.08)` : 'transparent',
+                  border: 'none',
+                  borderTop: '1px solid #1A1D26',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span
+                  className="flex items-center justify-center rounded-lg flex-shrink-0"
+                  style={{ width: 32, height: 32, background: sc.bg, fontSize: 14 }}
+                >
+                  {opt.icon}
+                </span>
+                <div className="flex-1">
+                  <p style={{ fontSize: 13, fontWeight: 600, color: isSelected ? '#F97316' : '#FFFFFF' }}>
+                    {opt.label}
+                  </p>
+                  <p style={{ fontSize: 11, color: '#8B8FA8' }}>{opt.sub}</p>
+                </div>
+                {isSelected && (
+                  <div
+                    className="w-2 h-2 rounded-full flex-shrink-0"
+                    style={{ background: '#F97316' }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 // H-03 · Профиль сотрудника · P1
 import React, { useState } from 'react';
-import { ArrowLeft, Star, AlertTriangle, MessageSquare, Calendar, Award, BarChart2, BookOpen, Clock } from 'lucide-react';
+import { ArrowLeft, Star, AlertTriangle, MessageSquare, Calendar, Award, BarChart2, BookOpen, Clock, FileText, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Screen } from '../../types';
 import { HRSidebar } from '../../components/layout';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -54,9 +54,24 @@ const SHIFTS = [
   { date: '21.04', hours: 12, status: 'ok'     },
 ];
 
+const DOCS = [
+  { id: '1', name: 'Трудовой договор',          date: '12.03.2009', status: 'signed'   },
+  { id: '2', name: 'Согласие на обработку ПД',  date: '12.03.2009', status: 'signed'   },
+  { id: '3', name: 'Инструктаж ТБ 2025',        date: '15.03.2025', status: 'signed'   },
+  { id: '4', name: 'Доп. соглашение № 3',       date: '01.04.2025', status: 'pending'  },
+  { id: '5', name: 'График отпусков 2025',       date: '10.01.2025', status: 'signed'   },
+  { id: '6', name: 'Политика КТД',              date: '14.04.2025', status: 'rejected' },
+];
+
+const DOC_STATUS_CONFIG = {
+  signed:   { label: 'Подписан',    icon: CheckCircle2, color: '#1D9E75', bg: 'rgba(29,158,117,0.1)'  },
+  pending:  { label: 'Ожидает',     icon: AlertCircle,  color: '#EF9F27', bg: 'rgba(239,159,39,0.1)'  },
+  rejected: { label: 'Отклонён',    icon: XCircle,      color: '#E24B4A', bg: 'rgba(226,75,74,0.1)'   },
+};
+
 const LEVEL_COLOR: Record<string, string> = { A: '#1D9E75', B: '#378ADD', C: '#EF9F27', D: '#E24B4A' };
 
-type Tab = 'rating' | 'training' | 'shifts';
+type Tab = 'rating' | 'training' | 'shifts' | 'docs';
 
 interface HREmployeeProfileProps {
   onBack: () => void;
@@ -165,9 +180,10 @@ const HREmployeeProfile = ({ onBack }: HREmployeeProfileProps) => {
             {/* Вкладки */}
             <div className="flex gap-2 mb-5">
               {([
-                ['rating',   'Рейтинг',  BarChart2],
-                ['training', 'Обучение', BookOpen],
-                ['shifts',   'Смены',    Clock],
+                ['rating',   'Рейтинг',   BarChart2],
+                ['training', 'Обучение',  BookOpen],
+                ['shifts',   'Смены',     Clock],
+                ['docs',     'Документы', FileText],
               ] as const).map(([k, l, Icon]) => (
                 <button key={k} onClick={() => setTab(k)}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl"
@@ -274,6 +290,57 @@ const HREmployeeProfile = ({ onBack }: HREmployeeProfileProps) => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Документы */}
+            {tab === 'docs' && (
+              <div>
+                {/* Сводка */}
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  {([
+                    ['signed',   'Подписано'],
+                    ['pending',  'Ожидают'],
+                    ['rejected', 'Отклонено'],
+                  ] as const).map(([k, l]) => {
+                    const sc = DOC_STATUS_CONFIG[k];
+                    const cnt = DOCS.filter(d => d.status === k).length;
+                    return (
+                      <div key={k} className="rounded-xl p-4 text-center"
+                        style={{ background: sc.bg, border: `1px solid ${sc.color}30` }}>
+                        <p style={{ fontSize: 28, fontWeight: 800, color: sc.color, lineHeight: 1 }}>{cnt}</p>
+                        <p style={{ fontSize: 12, color: '#8B8FA8', marginTop: 4 }}>{l}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-2xl overflow-hidden" style={{ background: '#1A1D26', border: '1px solid #232638' }}>
+                  <div className="grid px-5 py-3" style={{ gridTemplateColumns: '1fr 110px 120px', background: '#13151C', borderBottom: '1px solid #232638' }}>
+                    {['Документ', 'Дата', 'Статус'].map(h => (
+                      <span key={h} style={{ fontSize: 11, fontWeight: 600, color: '#4B4F63', textTransform: 'uppercase', letterSpacing: 0.8 }}>{h}</span>
+                    ))}
+                  </div>
+                  {DOCS.map((doc, i) => {
+                    const sc = DOC_STATUS_CONFIG[doc.status as keyof typeof DOC_STATUS_CONFIG];
+                    const Icon = sc.icon;
+                    return (
+                      <div key={doc.id} className="grid px-5 py-3.5 items-center"
+                        style={{ gridTemplateColumns: '1fr 110px 120px', borderTop: i > 0 ? '1px solid #232638' : 'none' }}>
+                        <div className="flex items-center gap-3">
+                          <FileText size={14} color="#4B4F63" />
+                          <span style={{ fontSize: 13, fontWeight: 500, color: '#E2E4EC' }}>{doc.name}</span>
+                        </div>
+                        <span style={{ fontSize: 12, color: '#8B8FA8' }}>{doc.date}</span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg"
+                          style={{ fontSize: 11, fontWeight: 600, color: sc.color, background: sc.bg, width: 'fit-content' }}>
+                          <Icon size={11} />
+                          {sc.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

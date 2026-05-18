@@ -1,4 +1,5 @@
 import { AppProvider, useApp } from './contexts/AppContext';
+import type { VerifyOtpResponse } from './api/auth';
 
 // Worker — Auth
 import Onboarding from './screens/worker/auth/Onboarding';
@@ -143,14 +144,15 @@ import HRDaaS from './screens/hr/HRDaaS';
 import HRClubManagement from './screens/hr/HRClubManagement';
 
 const AppRouter = () => {
-  const { screen, navigate } = useApp();
+  const { screen, navigate, login } = useApp();
 
   switch (screen) {
     // ── Worker: Auth ──────────────────────────────────────────
     case 'onboarding':
       return <Onboarding onNext={() => navigate('login-otp')} />;
     case 'login-otp':
-      return <LoginOTP onNext={() => navigate('consent')} />;
+      // После успешного verify-otp AppContext.login() сам определяет следующий экран
+      return <LoginOTP onNext={(response: VerifyOtpResponse) => login(response)} />;
     case 'consent':
       return <Consent onNext={() => navigate('factory-binding')} />;
     case 'factory-binding':
@@ -164,7 +166,7 @@ const AppRouter = () => {
     case 'dashboard':
       return <Dashboard onNavigate={navigate} />;
     case 'history':
-      return <History />;
+      return <History onBack={() => navigate('dashboard')} onNavigate={navigate} />;
     case 'dashboard-no-shift':
       return <DashboardNoShift onNavigate={navigate} />;
     case 'active-shift':

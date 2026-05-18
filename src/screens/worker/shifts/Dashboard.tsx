@@ -1,22 +1,17 @@
 // W-01 · Главный экран — активная смена · P1
-import React from 'react';
-import { Bell, MapPin, Clock, Wallet, ChevronRight, TrendingUp, ArrowUpRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Bell, MapPin, Clock, Wallet, ChevronRight, ArrowUpRight, Loader } from 'lucide-react';
 import { Screen } from '../../../types';
 import { BottomNavBar } from '../../../components/layout';
+import { getTodayShift, formatRemaining, type Shift } from '../../../api/shifts';
+import { getMyProfile, getMyRating, getRatingDelta, RATING_LEVEL_COLOR, type WorkerProfile, type Rating } from '../../../api/workers';
+import { getTasks, type TaskStats } from '../../../api/tasks';
 
-// TODO: заменить на API
-const MOCK = {
-  name: 'Виктор',
-  date: 'Понедельник, 4 мая',
-  shift: { start: '08:00', duration: '12ч', location: 'Цех №4', remaining: '4ч 12м' },
-  tasks: { done: 12, total: 15, percent: 80 },
-  rating: { score: 98.4, level: 'A', delta: '+2.1' },
-  coins: { balance: 4550, rent: 850 },
-  news: [
-    { id: 1, category: 'Безопасность', title: 'Новый инструктаж по ТБ обязателен до 10 мая', date: '2 мая', color: '#E24B4A' },
-    { id: 2, category: 'Мероприятия', title: 'День завода — корпоратив 15 мая в 18:00', date: '1 мая', color: '#378ADD' },
-  ],
-};
+// TODO: заменить на API — новости предприятия (сейчас статика)
+const MOCK_NEWS = [
+  { id: 1, category: 'Безопасность', title: 'Новый инструктаж по ТБ обязателен до 10 мая', date: '2 мая', color: '#E24B4A' },
+  { id: 2, category: 'Мероприятия',  title: 'День завода — корпоратив 15 мая в 18:00',     date: '1 мая', color: '#378ADD' },
+];
 
 interface DashboardProps {
   onNavigate: (s: Screen) => void;
@@ -25,6 +20,67 @@ interface DashboardProps {
 const Dashboard = ({ onNavigate }: DashboardProps) => {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
+
+  const [profile, setProfile]     = useState<WorkerProfile | null>(null);
+  const [shift, setShift]         = useState<Shift | null>(null);
+  const [taskStats, setTaskStats]  = useState<TaskStats | null>(null);
+  const [rating, setRating]       = useState<Rating | null>(null);
+  const [loading, setLoading]     = useState(true);
+  const [remaining, setRemaining]  = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [profileRes, shiftRes, tasksRes, ratingRes] = await Promise.allSettled([
+        getMyProfile(),
+        getTodayShift(),
+        getTasks(),
+        getMyRating(),
+      ]);
+
+      if (profileRes.status === 'fulfilled') setProfile(profileRes.value.worker);
+      if (shiftRes.status === 'fulfilled')   setShift(shiftRes.value.shift);
+      if (tasksRes.status === 'fulfilled')   setTaskStats(tasksRes.value.stats);
+      if (ratingRes.status === 'fulfilled')  setRating(ratingRes.value.rating);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  // Обновляем "осталось" каждые 30 секунд
+  useEffect(() => {
+    if (!shift?.endTime) return;
+    const update = () => setRemaining(formatRemaining(shift.endTime));
+    update();
+    const id = setInterval(update, 30_000);
+    return () => clearInterval(id);
+  }, [shift?.endTime]);
+
+  // Дата
+  const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  const todayFormatted = today.charAt(0).toUpperCase() + today.slice(1);
+
+  const firstName = profile?.firstName ?? '…';
+  const coinBalance = profile?.coinBalance ?? 0;
+  const level = rating?.level ?? profile?.currentLevel ?? 'B';
+  const score = rating?.totalScore ?? profile?.currentScore ?? 0;
+  const delta = getRatingDelta(score, rating?.prevTotalScore ?? null);
+  const levelColor = RATING_LEVEL_COLOR[level];
+
+  const taskDone    = taskStats?.done ?? 0;
+  const taskTotal   = taskStats?.total ?? 0;
+  const taskPct     = taskTotal > 0 ? Math.round((taskDone / taskTotal) * 100) : 0;
+
+  // Форматируем время начала смены
+  const shiftStart = shift?.startTime
+    ? new Date(shift.startTime).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : shift?.actualStart
+    ? new Date(shift.actualStart).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : '—';
+
+  const isShiftActive = shift?.status === 'ACTIVE';
 
   return (
     <div
@@ -40,6 +96,7 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
           РАБОТАЮ
         </span>
         <button
+          onClick={() => onNavigate('notifications')}
           className="relative w-10 h-10 flex items-center justify-center rounded-2xl"
           style={{ background: '#1A1D26', border: '1px solid #232638' }}
         >
@@ -53,9 +110,12 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
 
       {/* ── Приветствие ───────────────────────────────────────── */}
       <div className="px-5 mb-5">
-        <p style={{ fontSize: 12, color: '#8B8FA8', marginBottom: 4 }}>{MOCK.date}</p>
+        <p style={{ fontSize: 12, color: '#8B8FA8', marginBottom: 4 }}>{todayFormatted}</p>
         <h1 style={{ fontSize: 28, fontWeight: 700, color: '#FFFFFF', lineHeight: 1.2 }}>
-          {greeting}, {MOCK.name}
+          {greeting}, {firstName}
+          {loading && (
+            <Loader size={16} color="#8B8FA8" className="inline ml-2 animate-spin" />
+          )}
         </h1>
       </div>
 
@@ -70,34 +130,49 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
             <span style={{ fontSize: 11, color: '#8B8FA8', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 1 }}>
               Смена сегодня
             </span>
-            <span
-              className="px-3 py-1 rounded-full"
-              style={{ fontSize: 11, fontWeight: 700, color: '#F97316', background: 'rgba(249,115,22,0.15)', textTransform: 'uppercase', letterSpacing: 0.5 }}
-            >
-              Активна
-            </span>
+            {shift ? (
+              <span
+                className="px-3 py-1 rounded-full"
+                style={{
+                  fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5,
+                  color: isShiftActive ? '#F97316' : '#1D9E75',
+                  background: isShiftActive ? 'rgba(249,115,22,0.15)' : 'rgba(29,158,117,0.15)',
+                }}
+              >
+                {isShiftActive ? 'Активна' : 'Запланирована'}
+              </span>
+            ) : !loading ? (
+              <span className="px-3 py-1 rounded-full"
+                style={{ fontSize: 11, fontWeight: 700, color: '#4B4F63', background: 'rgba(75,79,99,0.15)' }}>
+                Нет смены
+              </span>
+            ) : null}
           </div>
 
           {/* Время */}
           <div className="flex items-baseline gap-1 mb-3">
             <span style={{ fontSize: 40, fontWeight: 700, color: '#FFFFFF', lineHeight: 1 }}>
-              {MOCK.shift.start}
+              {shiftStart}
             </span>
             <span style={{ fontSize: 18, color: '#8B8FA8', fontWeight: 400 }}>
-              /{MOCK.shift.duration}
+              /12ч
             </span>
           </div>
 
           {/* Детали */}
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5">
-              <MapPin size={14} color="#8B8FA8" />
-              <span style={{ fontSize: 13, color: '#E2E4EC' }}>{MOCK.shift.location}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Clock size={14} color="#8B8FA8" />
-              <span style={{ fontSize: 13, color: '#E2E4EC' }}>{MOCK.shift.remaining} осталось</span>
-            </div>
+            {profile?.department && (
+              <div className="flex items-center gap-1.5">
+                <MapPin size={14} color="#8B8FA8" />
+                <span style={{ fontSize: 13, color: '#E2E4EC' }}>{profile.department.name}</span>
+              </div>
+            )}
+            {remaining && isShiftActive && (
+              <div className="flex items-center gap-1.5">
+                <Clock size={14} color="#8B8FA8" />
+                <span style={{ fontSize: 13, color: '#E2E4EC' }}>{remaining} осталось</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -113,23 +188,32 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
           <p style={{ fontSize: 10, color: '#8B8FA8', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
             Задачи
           </p>
-          <p style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF', marginBottom: 2 }}>
-            {MOCK.tasks.done}/{MOCK.tasks.total}
-          </p>
-          <p style={{ fontSize: 11, color: '#8B8FA8', marginBottom: 8 }}>
-            Выполнено {MOCK.tasks.percent}%
-          </p>
-          {/* Прогресс-бар */}
-          <div style={{ height: 6, background: '#232638', borderRadius: 99 }}>
-            <div
-              style={{
-                height: '100%',
-                width: `${MOCK.tasks.percent}%`,
-                background: '#F97316',
-                borderRadius: 99,
-              }}
-            />
-          </div>
+          {loading ? (
+            <div className="flex items-center justify-center h-12">
+              <Loader size={18} color="#4B4F63" className="animate-spin" />
+            </div>
+          ) : (
+            <>
+              <p style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF', marginBottom: 2 }}>
+                {taskDone}/{taskTotal}
+              </p>
+              <p style={{ fontSize: 11, color: '#8B8FA8', marginBottom: 8 }}>
+                Выполнено {taskPct}%
+              </p>
+              {/* Прогресс-бар */}
+              <div style={{ height: 6, background: '#232638', borderRadius: 99 }}>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${taskPct}%`,
+                    background: '#F97316',
+                    borderRadius: 99,
+                    transition: 'width 0.6s ease',
+                  }}
+                />
+              </div>
+            </>
+          )}
         </button>
 
         {/* Рейтинг */}
@@ -141,23 +225,33 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
           <p style={{ fontSize: 10, color: '#8B8FA8', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
             Мой рейтинг
           </p>
-          <div className="flex items-center gap-2 mb-1">
-            <span
-              className="w-8 h-8 rounded-lg flex items-center justify-center"
-              style={{ background: 'rgba(29,158,117,0.15)', fontSize: 16, fontWeight: 700, color: '#1D9E75' }}
-            >
-              {MOCK.rating.level}
-            </span>
-            <span style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF' }}>
-              {MOCK.rating.score}
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            <ArrowUpRight size={13} color="#1D9E75" />
-            <span style={{ fontSize: 12, color: '#1D9E75', fontWeight: 600 }}>
-              {MOCK.rating.delta} к прошлому месяцу
-            </span>
-          </div>
+          {loading ? (
+            <div className="flex items-center justify-center h-12">
+              <Loader size={18} color="#4B4F63" className="animate-spin" />
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-1">
+                <span
+                  className="w-8 h-8 rounded-lg flex items-center justify-center"
+                  style={{ background: `${levelColor}20`, fontSize: 16, fontWeight: 700, color: levelColor }}
+                >
+                  {level}
+                </span>
+                <span style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF' }}>
+                  {score.toFixed(1)}
+                </span>
+              </div>
+              {delta && (
+                <div className="flex items-center gap-1">
+                  <ArrowUpRight size={13} color="#1D9E75" />
+                  <span style={{ fontSize: 12, color: '#1D9E75', fontWeight: 600 }}>
+                    {delta} к прошлому
+                  </span>
+                </div>
+              )}
+            </>
+          )}
         </button>
       </div>
 
@@ -180,34 +274,39 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
                 Баланс монет
               </p>
               <p style={{ fontSize: 18, fontWeight: 700, color: '#FFFFFF' }}>
-                {MOCK.coins.balance.toLocaleString('ru')} ISN
+                {loading ? '…' : coinBalance.toLocaleString('ru')} ISN
               </p>
             </div>
           </div>
           <div className="text-right">
-            <p style={{ fontSize: 11, color: '#8B8FA8' }}>Аренда (мес)</p>
-            <p style={{ fontSize: 14, fontWeight: 600, color: '#F97316' }}>
-              −{MOCK.coins.rent} ISN
+            <p style={{ fontSize: 11, color: '#8B8FA8' }}>Предприятие</p>
+            <p style={{ fontSize: 14, fontWeight: 600, color: '#F97316', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {profile?.enterprise.name ?? '—'}
             </p>
           </div>
         </button>
       </div>
 
       {/* ── Новости предприятия ───────────────────────────────── */}
+      {/* TODO: заменить на API — подключить /api/news */}
       <div className="px-5">
         <div className="flex items-center justify-between mb-3">
           <p style={{ fontSize: 16, fontWeight: 600, color: '#FFFFFF' }}>
             Новости предприятия
           </p>
-          <button style={{ fontSize: 13, color: '#F97316', background: 'none', border: 'none', cursor: 'pointer' }}>
+          <button
+            onClick={() => onNavigate('news-feed')}
+            style={{ fontSize: 13, color: '#F97316', background: 'none', border: 'none', cursor: 'pointer' }}
+          >
             Все
           </button>
         </div>
 
         <div className="space-y-3">
-          {MOCK.news.map(item => (
+          {MOCK_NEWS.map(item => (
             <button
               key={item.id}
+              onClick={() => onNavigate('news-article')}
               className="w-full rounded-2xl p-4 flex items-start gap-3 text-left"
               style={{ background: '#1A1D26', border: '1px solid #232638' }}
             >
@@ -220,12 +319,8 @@ const Dashboard = ({ onNavigate }: DashboardProps) => {
                 <span
                   className="inline-block px-2 py-0.5 rounded-md mb-1"
                   style={{
-                    fontSize: 10,
-                    fontWeight: 600,
-                    color: item.color,
-                    background: `${item.color}18`,
-                    textTransform: 'uppercase',
-                    letterSpacing: 0.5,
+                    fontSize: 10, fontWeight: 600, color: item.color,
+                    background: `${item.color}18`, textTransform: 'uppercase', letterSpacing: 0.5,
                   }}
                 >
                   {item.category}
